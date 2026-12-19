@@ -63,6 +63,8 @@ type Config struct {
 	// auth, on top of IPs and local names. See shellHostAllowed.
 	ShellAllowedHosts  []string
 	EnableMCP          bool
+	MCPActions         bool
+	MCPImageUpdates    bool
 	MCPToken           string
 	DisableAvatars     bool
 	DisableSetupWizard bool
@@ -455,7 +457,10 @@ func createRouter(h *handler) *chi.Mux {
 
 				// MCP (Model Context Protocol) endpoint
 				if h.config.EnableMCP && mcpOAuth == nil {
-					mcpServer := dozzle_mcp.NewServer(h.hostService, h.config.Labels, h.config.Version)
+					mcpServer := dozzle_mcp.NewServer(h.hostService, h.config.Labels, h.config.Version,
+						dozzle_mcp.WithActions(h.config.MCPActions),
+						dozzle_mcp.WithImageCheck(h.config.ImageCheckMode),
+						dozzle_mcp.WithImageUpdates(h.config.MCPImageUpdates))
 					r.Mount("/mcp", mcpServer.Handler())
 				}
 
@@ -470,7 +475,10 @@ func createRouter(h *handler) *chi.Mux {
 			// an access token, and answers neither with the challenge an MCP
 			// client needs to start signing in.
 			if mcpOAuth != nil {
-				mcpServer := dozzle_mcp.NewServer(h.hostService, h.config.Labels, h.config.Version)
+				mcpServer := dozzle_mcp.NewServer(h.hostService, h.config.Labels, h.config.Version,
+					dozzle_mcp.WithActions(h.config.MCPActions),
+					dozzle_mcp.WithImageCheck(h.config.ImageCheckMode),
+					dozzle_mcp.WithImageUpdates(h.config.MCPImageUpdates))
 				r.With(mcpoauth.CORS, mcpOAuth.Middleware).Mount("/mcp", mcpServer.Handler())
 
 				// Public: they are how an MCP client gets a token in the first place.

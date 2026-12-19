@@ -6,12 +6,14 @@ import (
 	"io"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/amir20/dozzle/internal/analytics"
 	"github.com/amir20/dozzle/internal/auth"
 	"github.com/amir20/dozzle/internal/container"
+	"github.com/amir20/dozzle/internal/imagecheck"
 	"github.com/amir20/dozzle/internal/utils"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -31,6 +33,18 @@ type mockHostService struct {
 	// gotLabels records the last label filter passed to a lookup so tests can
 	// assert the requesting user's filter is applied instead of the global one.
 	gotLabels container.ContainerLabels
+	// listLabels records the filter passed to ListAllContainers, which later
+	// FindContainer calls inside a bulk operation overwrite in gotLabels.
+	listLabels container.ContainerLabels
+
+	// Action and update check recording, used by the action and image check tools.
+	actionErr    error
+	actionCalls  []container.ContainerAction
+	checkResult  imagecheck.Result
+	checkResults map[string]imagecheck.Result
+	checkErr     error
+	checkForces  []bool
+	mu           sync.Mutex
 }
 
 type stubClientService struct {
@@ -38,6 +52,7 @@ type stubClientService struct {
 	events []*container.LogEvent
 	err    error
 	byTime bool
+	parent *mockHostService
 }
 
 func (s *stubClientService) LogsBetweenDates(ctx context.Context, _ container.Container, from time.Time, to time.Time, _ container.StdType) (<-chan *container.LogEvent, error) {
@@ -76,7 +91,7 @@ func (m *mockHostService) FindContainer(host string, id string, labels container
 	}
 	for _, c := range m.containers {
 		if c.ID == id && c.Host == host {
-			stub := &stubClientService{events: m.logEvents, err: m.logErr, byTime: m.logsByTime}
+			stub := &stubClientService{parent: m, events: m.logEvents, err: m.logErr, byTime: m.logsByTime}
 			return container.NewContainerService(stub, c), nil
 		}
 	}
@@ -85,6 +100,7 @@ func (m *mockHostService) FindContainer(host string, id string, labels container
 
 func (m *mockHostService) ListAllContainers(labels container.ContainerLabels) ([]container.Container, []error) {
 	m.gotLabels = labels
+	m.listLabels = labels
 	return m.containers, m.listErrs
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/amir20/dozzle/internal/auth"
 	"github.com/amir20/dozzle/internal/cloud"
 	"github.com/amir20/dozzle/internal/container"
+	"github.com/amir20/dozzle/internal/imagecheck"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog/log"
 )
@@ -26,16 +27,44 @@ type HostService interface {
 
 // Server wraps an MCP server that exposes Dozzle container operations as tools.
 type Server struct {
-	mcpServer   *mcp.Server
-	hostService HostService
-	labels      container.ContainerLabels
+	mcpServer    *mcp.Server
+	hostService  HostService
+	labels       container.ContainerLabels
+	actions      bool
+	imageCheck   imagecheck.Mode
+	imageUpdates bool
+}
+
+// Option configures optional MCP tools. Without options the server exposes
+// the read-only tools only, exactly as before.
+type Option func(*Server)
+
+// WithActions registers the container action tools (start, stop, restart).
+func WithActions(enabled bool) Option {
+	return func(s *Server) { s.actions = enabled }
+}
+
+// WithImageCheck sets the image check mode that decides whether the
+// check_image_updates tool may exist. The tool also needs WithImageUpdates.
+func WithImageCheck(mode imagecheck.Mode) Option {
+	return func(s *Server) { s.imageCheck = mode }
+}
+
+// WithImageUpdates registers check_image_updates when enabled and the image
+// check mode allows explicit checks. Off by default, so leaving it out keeps
+// the existing tool set unchanged.
+func WithImageUpdates(enabled bool) Option {
+	return func(s *Server) { s.imageUpdates = enabled }
 }
 
 // NewServer creates a new MCP server with Dozzle tools registered.
-func NewServer(hostService HostService, labels container.ContainerLabels, version string) *Server {
+func NewServer(hostService HostService, labels container.ContainerLabels, version string, opts ...Option) *Server {
 	s := &Server{
 		hostService: hostService,
 		labels:      labels,
+	}
+	for _, opt := range opts {
+		opt(s)
 	}
 
 	mcpServer := mcp.NewServer(&mcp.Implementation{
@@ -142,6 +171,13 @@ func (s *Server) registerTools() {
 		Description: "Get CPU and memory usage stats for a Docker container. Returns the last ~5 minutes of stats history with CPU percentage, memory percentage, and memory usage in bytes.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, s.handleGetContainerStats)
+
+	if s.actions {
+		s.registerActionTools()
+	}
+	if s.imageUpdates && s.imageCheck.Allows(true) {
+		s.registerImageCheckTool()
+	}
 }
 
 // countToolCalls feeds the usage beacon one counter per tool. The tool name is

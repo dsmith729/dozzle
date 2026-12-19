@@ -445,6 +445,8 @@ func createServer(args Args, content fs.FS, freshInstall bool, hostService web.H
 		EnableShell:        args.EnableShell,
 		ShellAllowedHosts:  splitCommas(args.ShellAllowedHosts),
 		EnableMCP:          args.EnableMCP,
+		MCPActions:         args.MCPActions,
+		MCPImageUpdates:    args.MCPImageUpdates,
 		MCPToken:           mcpToken(args, provider),
 		DisableAvatars:     args.DisableAvatars,
 		DisableSetupWizard: args.DisableSetupWizard,

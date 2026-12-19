@@ -68,6 +68,12 @@ func TestValidateServer(t *testing.T) {
 		{name: "short mcp token", modify: func(a *Args) { a.MCPToken = "short" }, wantErr: "at least 32 characters"},
 		{name: "mcp token with space", modify: func(a *Args) { a.MCPToken = strings.Repeat("a", 32) + " b" }, wantErr: "must not contain whitespace"},
 		{name: "good mcp token", modify: func(a *Args) { a.MCPToken = strings.Repeat("a", 32) }},
+		{name: "mcp actions requires mcp", modify: func(a *Args) { a.MCPActions = true }, wantErr: "--mcp-actions requires --enable-mcp"},
+		{name: "mcp actions with mcp", modify: func(a *Args) { a.EnableMCP = true; a.MCPActions = true }},
+		{name: "mcp actions independent of enable actions", modify: func(a *Args) { a.EnableMCP = true; a.MCPActions = true; a.EnableActions = false }},
+		{name: "mcp image updates requires mcp", modify: func(a *Args) { a.MCPImageUpdates = true }, wantErr: "--mcp-image-updates requires --enable-mcp"},
+		{name: "mcp image updates with mcp", modify: func(a *Args) { a.EnableMCP = true; a.MCPImageUpdates = true }},
+		{name: "mcp image updates independent of mcp actions", modify: func(a *Args) { a.EnableMCP = true; a.MCPImageUpdates = true; a.MCPActions = false }},
 	}
 
 	for _, tt := range tests {
