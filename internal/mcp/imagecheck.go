@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -38,23 +39,91 @@ type imageUpdateEntry struct {
 	VersionReason  string            `json:"versionReason,omitempty"`
 	Reason         string            `json:"reason,omitempty"`
 	CheckedAt      time.Time         `json:"checkedAt"`
+	// ReleaseNotesURL is where to read what changed, read from the container's
+	// labels the same way the web UI does: dev.dozzle.releases, or a GitHub
+	// repository the image declares as its source.
+	ReleaseNotesURL string `json:"releaseNotesUrl,omitempty"`
 }
 
 func newImageUpdateEntry(c container.Container, result imagecheck.Result) imageUpdateEntry {
 	return imageUpdateEntry{
-		ID:             c.ID,
-		Name:           c.Name,
-		Host:           c.Host,
-		Image:          result.Image,
-		Status:         result.Status,
-		LocalDigest:    result.LocalDigest,
-		RemoteDigest:   result.RemoteDigest,
-		CurrentVersion: result.CurrentVersion,
-		LatestVersion:  result.LatestVersion,
-		VersionReason:  result.VersionReason,
-		Reason:         result.Reason,
-		CheckedAt:      result.CheckedAt,
+		ID:              c.ID,
+		Name:            c.Name,
+		Host:            c.Host,
+		Image:           result.Image,
+		Status:          result.Status,
+		LocalDigest:     result.LocalDigest,
+		RemoteDigest:    result.RemoteDigest,
+		CurrentVersion:  result.CurrentVersion,
+		LatestVersion:   result.LatestVersion,
+		VersionReason:   result.VersionReason,
+		Reason:          result.Reason,
+		CheckedAt:       result.CheckedAt,
+		ReleaseNotesURL: releaseNotesURL(c.Labels),
 	}
+}
+
+// releaseNotesURL mirrors Container.releaseNotesUrl in
+// assets/models/Container.ts. dev.dozzle.releases wins; otherwise a GitHub
+// source (org.opencontainers.image.source, or the older
+// org.label-schema.vcs-url) links to its releases page. It uses only the
+// container's labels, so checking stays read-only with no extra requests.
+func releaseNotesURL(labels map[string]string) string {
+	if override := httpURL(labels["dev.dozzle.releases"]); override != "" {
+		return override
+	}
+	sourceLabel := labels["org.opencontainers.image.source"]
+	if sourceLabel == "" {
+		sourceLabel = labels["org.label-schema.vcs-url"]
+	}
+	source := httpURL(sourceLabel)
+	if source == "" {
+		return ""
+	}
+	u, err := url.Parse(source)
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "github.com" && host != "www.github.com" {
+		return ""
+	}
+	parts := strings.Split(u.Path, "/")
+	segments := parts[:0]
+	for _, part := range parts {
+		if part != "" {
+			segments = append(segments, part)
+		}
+	}
+	if len(segments) < 2 {
+		return ""
+	}
+	owner := segments[0]
+	repo := strings.TrimSuffix(segments[1], ".git")
+	if owner == "" || repo == "" {
+		return ""
+	}
+	return "https://github.com/" + owner + "/" + repo + "/releases"
+}
+
+// httpURL accepts only absolute http(s) URLs, so a label cannot smuggle in a
+// javascript: link. It returns the trimmed value unchanged, as the UI does.
+func httpURL(value string) string {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
+		return ""
+	}
+	if u.Host == "" {
+		return ""
+	}
+	return raw
 }
 
 func (s *Server) registerImageCheckTool() {

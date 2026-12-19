@@ -61,18 +61,19 @@ type Config struct {
 	EnableShell   bool
 	// ShellAllowedHosts are names (or .suffixes) the shell answers on without
 	// auth, on top of IPs and local names. See shellHostAllowed.
-	ShellAllowedHosts  []string
-	EnableMCP          bool
-	MCPActions         bool
-	MCPImageUpdates    bool
-	MCPToken           string
-	DisableAvatars     bool
-	DisableSetupWizard bool
-	ReleaseCheckMode   ReleaseCheckMode
-	ImageCheckMode     imagecheck.Mode
-	Labels             container.ContainerLabels
-	Cloud              CloudHooks
-	Setup              SetupConfig
+	ShellAllowedHosts   []string
+	EnableMCP           bool
+	MCPActions          bool
+	MCPImageUpdates     bool
+	MCPContainerUpdates bool
+	MCPToken            string
+	DisableAvatars      bool
+	DisableSetupWizard  bool
+	ReleaseCheckMode    ReleaseCheckMode
+	ImageCheckMode      imagecheck.Mode
+	Labels              container.ContainerLabels
+	Cloud               CloudHooks
+	Setup               SetupConfig
 }
 
 // SetupConfig is what the setup wizard needs to know about how this process
@@ -459,8 +460,10 @@ func createRouter(h *handler) *chi.Mux {
 				if h.config.EnableMCP && mcpOAuth == nil {
 					mcpServer := dozzle_mcp.NewServer(h.hostService, h.config.Labels, h.config.Version,
 						dozzle_mcp.WithActions(h.config.MCPActions),
+						dozzle_mcp.WithEnableActions(h.config.EnableActions),
 						dozzle_mcp.WithImageCheck(h.config.ImageCheckMode),
-						dozzle_mcp.WithImageUpdates(h.config.MCPImageUpdates))
+						dozzle_mcp.WithImageUpdates(h.config.MCPImageUpdates),
+						dozzle_mcp.WithContainerUpdates(h.config.MCPContainerUpdates))
 					r.Mount("/mcp", mcpServer.Handler())
 				}
 
@@ -477,8 +480,10 @@ func createRouter(h *handler) *chi.Mux {
 			if mcpOAuth != nil {
 				mcpServer := dozzle_mcp.NewServer(h.hostService, h.config.Labels, h.config.Version,
 					dozzle_mcp.WithActions(h.config.MCPActions),
+					dozzle_mcp.WithEnableActions(h.config.EnableActions),
 					dozzle_mcp.WithImageCheck(h.config.ImageCheckMode),
-					dozzle_mcp.WithImageUpdates(h.config.MCPImageUpdates))
+					dozzle_mcp.WithImageUpdates(h.config.MCPImageUpdates),
+					dozzle_mcp.WithContainerUpdates(h.config.MCPContainerUpdates))
 				r.With(mcpoauth.CORS, mcpOAuth.Middleware).Mount("/mcp", mcpServer.Handler())
 
 				// Public: they are how an MCP client gets a token in the first place.

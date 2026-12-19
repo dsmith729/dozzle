@@ -45,6 +45,12 @@ type mockHostService struct {
 	checkErr     error
 	checkForces  []bool
 	mu           sync.Mutex
+
+	// Update recording, used by the update_container tool.
+	updateErr      error
+	updateUpdated  bool
+	updateProgress []container.UpdateProgress
+	updateCalls    int
 }
 
 type stubClientService struct {

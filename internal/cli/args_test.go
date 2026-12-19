@@ -74,6 +74,14 @@ func TestValidateServer(t *testing.T) {
 		{name: "mcp image updates requires mcp", modify: func(a *Args) { a.MCPImageUpdates = true }, wantErr: "--mcp-image-updates requires --enable-mcp"},
 		{name: "mcp image updates with mcp", modify: func(a *Args) { a.EnableMCP = true; a.MCPImageUpdates = true }},
 		{name: "mcp image updates independent of mcp actions", modify: func(a *Args) { a.EnableMCP = true; a.MCPImageUpdates = true; a.MCPActions = false }},
+		{name: "mcp container updates requires mcp", modify: func(a *Args) { a.MCPContainerUpdates = true }, wantErr: "--mcp-container-updates requires --enable-mcp"},
+		{name: "mcp container updates with mcp", modify: func(a *Args) { a.EnableMCP = true; a.MCPContainerUpdates = true }},
+		{name: "mcp container updates independent of mcp actions and image updates", modify: func(a *Args) {
+			a.EnableMCP = true
+			a.MCPContainerUpdates = true
+			a.MCPActions = false
+			a.MCPImageUpdates = false
+		}},
 	}
 
 	for _, tt := range tests {

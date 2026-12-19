@@ -93,6 +93,18 @@ func ambiguityDetail(note string) string {
 // check runs before the Docker call: visibility, role, action_filters and the
 // label allow-list.
 func (s *Server) performContainerAction(ctx context.Context, action container.ContainerAction, params *containerActionParams) (*mcp.CallToolResult, any, error) {
+	user := auth.UserFromContext(ctx)
+	// The flag is checked again here: a tool registered before the server was
+	// built must still refuse, and DOZZLE_ENABLE_ACTIONS=false is the master
+	// kill switch for this tool.
+	if !s.actions || !s.actionsAllowed {
+		event := log.Warn().Str("action", string(action))
+		if user != nil {
+			event = event.Str("user", user.Username)
+		}
+		event.Msg("mcp action refused: actions are disabled for MCP")
+		return errorResult("container actions are disabled for MCP"), nil, nil
+	}
 	if params.ContainerID == "" {
 		return errorResult("container_id is required"), nil, nil
 	}
@@ -111,7 +123,6 @@ func (s *Server) performContainerAction(ctx context.Context, action container.Co
 		return errorResult(fmt.Sprintf("container %q is ambiguous; pass an exact container_id%s", params.ContainerID, ambiguityDetail(note))), nil, nil
 	}
 
-	user := auth.UserFromContext(ctx)
 	if user != nil {
 		if !user.Roles.Has(auth.Actions) {
 			log.Warn().Str("action", string(action)).Str("user", user.Username).Str("container", c.Name).Str("host", c.Host).Msg("mcp action refused: user lacks actions role")

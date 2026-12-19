@@ -52,8 +52,9 @@ type Args struct {
 	AutoCleanupTime        string              `arg:"--auto-cleanup-time,env:DOZZLE_AUTO_CLEANUP_TIME" default:"" help:"sets the HH:MM, in server local time, that --auto-cleanup runs at. Defaults to 04:00."`
 	UpdateContainers       string              `arg:"--update-containers,env:DOZZLE_UPDATE_CONTAINERS" default:"" help:"sets which containers --auto-update updates besides Dozzle: off (Dozzle only), labelled (dev.dozzle.update=auto) or all (everything not labelled dev.dozzle.update=off). Defaults to labelled."`
 	EnableMCP              bool                `arg:"--enable-mcp,env:DOZZLE_ENABLE_MCP" default:"false" help:"enables the MCP (Model Context Protocol) endpoint for LLM integration."`
-	MCPActions             bool                `arg:"--mcp-actions,env:DOZZLE_MCP_ACTIONS" default:"false" help:"enables the start_container, stop_container and restart_container MCP tools for containers labelled dev.dozzle.mcp-managed. Requires --enable-mcp and is independent of --enable-actions."`
+	MCPActions             bool                `arg:"--mcp-actions,env:DOZZLE_MCP_ACTIONS" default:"false" help:"enables the start_container, stop_container and restart_container MCP tools for containers labelled dev.dozzle.mcp-managed. Requires --enable-mcp and --enable-actions (DOZZLE_ENABLE_ACTIONS=false disables them). Independent of --mcp-image-updates."`
 	MCPImageUpdates        bool                `arg:"--mcp-image-updates,env:DOZZLE_MCP_IMAGE_UPDATES" default:"false" help:"enables the read-only check_image_updates MCP tool when image checks are not off. Requires --enable-mcp and is independent of --mcp-actions."`
+	MCPContainerUpdates    bool                `arg:"--mcp-container-updates,env:DOZZLE_MCP_CONTAINER_UPDATES" default:"false" help:"enables the update_container MCP tool for containers labelled dev.dozzle.mcp.updates. Requires --enable-mcp, --enable-actions and image checks not off. Independent of --mcp-actions and --mcp-image-updates."`
 	MCPToken               string              `arg:"--mcp-token,env:DOZZLE_MCP_TOKEN" help:"sets a static Bearer token /api/mcp accepts, for headless clients such as an MCP gateway. At least 32 characters. Works with --auth-provider simple or oidc; the token sees what --filter allows."`
 	DisableAvatars         bool                `arg:"--disable-avatars,env:DOZZLE_DISABLE_AVATARS" default:"false" help:"disables avatars for authenticated users."`
 	DisableSetupWizard     bool                `arg:"--disable-setup-wizard,env:DOZZLE_DISABLE_SETUP_WIZARD" default:"false" help:"stops the setup wizard from opening by itself on a fresh install."`
@@ -230,6 +231,10 @@ func (args *Args) validateServer() error {
 
 	if args.MCPImageUpdates && !args.EnableMCP {
 		return errors.New("--mcp-image-updates requires --enable-mcp")
+	}
+
+	if args.MCPContainerUpdates && !args.EnableMCP {
+		return errors.New("--mcp-container-updates requires --enable-mcp")
 	}
 
 	if args.MCPToken != "" {

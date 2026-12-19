@@ -27,12 +27,14 @@ type HostService interface {
 
 // Server wraps an MCP server that exposes Dozzle container operations as tools.
 type Server struct {
-	mcpServer    *mcp.Server
-	hostService  HostService
-	labels       container.ContainerLabels
-	actions      bool
-	imageCheck   imagecheck.Mode
-	imageUpdates bool
+	mcpServer        *mcp.Server
+	hostService      HostService
+	labels           container.ContainerLabels
+	actions          bool
+	actionsAllowed   bool
+	imageCheck       imagecheck.Mode
+	imageUpdates     bool
+	containerUpdates bool
 }
 
 // Option configures optional MCP tools. Without options the server exposes
@@ -42,6 +44,20 @@ type Option func(*Server)
 // WithActions registers the container action tools (start, stop, restart).
 func WithActions(enabled bool) Option {
 	return func(s *Server) { s.actions = enabled }
+}
+
+// WithEnableActions mirrors DOZZLE_ENABLE_ACTIONS. False is the master kill
+// switch for the MCP action tools and update_container, whatever their own
+// flags say. It defaults to true so callers that do not set it keep the
+// behaviour of the flags they do set.
+func WithEnableActions(enabled bool) Option {
+	return func(s *Server) { s.actionsAllowed = enabled }
+}
+
+// WithContainerUpdates registers update_container when enabled and the master
+// switches allow it.
+func WithContainerUpdates(enabled bool) Option {
+	return func(s *Server) { s.containerUpdates = enabled }
 }
 
 // WithImageCheck sets the image check mode that decides whether the
@@ -60,8 +76,9 @@ func WithImageUpdates(enabled bool) Option {
 // NewServer creates a new MCP server with Dozzle tools registered.
 func NewServer(hostService HostService, labels container.ContainerLabels, version string, opts ...Option) *Server {
 	s := &Server{
-		hostService: hostService,
-		labels:      labels,
+		hostService:    hostService,
+		labels:         labels,
+		actionsAllowed: true,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -172,11 +189,14 @@ func (s *Server) registerTools() {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, s.handleGetContainerStats)
 
-	if s.actions {
+	if s.actions && s.actionsAllowed {
 		s.registerActionTools()
 	}
 	if s.imageUpdates && s.imageCheck.Allows(true) {
 		s.registerImageCheckTool()
+	}
+	if s.containerUpdates && s.actionsAllowed && s.imageCheck.Allows(true) {
+		s.registerContainerUpdateTool()
 	}
 }
 
